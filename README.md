@@ -7,6 +7,7 @@
 ## 原理
 
 - 发送：`POST .../im/gateway/`，protobuf `PutMessageRequest`（cmd 5），cookie 鉴权。
+- 解散群：`PatchGroupChatRequest`（cmd 72，`isDissolved=true`）——解散不是独立命令，是给群打补丁。
 - 登录态：从 Chrome 的 cookie 库读出并解密（macOS 走钥匙串，第一次会弹授权框，点「允许」）。
 - 会话 ID：网关只认内部数字 ID，`ou_`/`oc_` 不可用。人和群一律先按显示名搜到数字 ID（结果缓存）。
 
@@ -17,7 +18,9 @@ lark-cli-ext doctor                                   # 检查登录态和网关
 lark-cli-ext send-person --name <姓名> --text <...>    # 给外部的人发（本人能看到的单聊）
 lark-cli-ext send-group  --name <群名> --text <...>    # 给外部群发
 lark-cli-ext send        --numeric <id> --text <...>  # 给已知内部数字会话ID发
+lark-cli-ext send-chat   --chat <oc_...|数字ID> --text <...>  # 给已知会话（oc_ 群会自动解析）发
 lark-cli-ext create-group --name <群名> --members 名1,名2
+lark-cli-ext disband-group --chat <oc_...|数字ID>     # 解散你拥有的群（仅群聊）
 lark-cli-ext search      --query <关键词>
 ```
 

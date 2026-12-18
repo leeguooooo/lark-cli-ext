@@ -1,4 +1,4 @@
-import { ld, vint, str, toBytes, decodeFields } from "./wire.ts";
+import { ld, vint, varint, str, toBytes, decodeFields } from "./wire.ts";
 
 // improto.Packet { sid=1 string; payloadType=2 int32; cmd=3 int32; status=4 uint32; payload=5 bytes; cid=6 string }
 const PB2 = 1; // PayloadType.PB2
@@ -42,6 +42,16 @@ export function buildPutMessage(text: string, numericChatId: string, reply?: { r
     ...(reply ? [...ld(4, str(reply.rootId)), ...ld(5, str(reply.parentId))] : []),
     ...ld(6, str(cid)), ...vint(7, 1), ...vint(9, 1)];
   return { payload, cid };
+}
+
+// PatchGroupChatRequest cmd 72: dissolve a group. chatId=1 (int64 varint), isDissolved=18 (bool),
+// updateFields=231 (repeated enum PatchGroupChatRequest.UpdateFields; IS_DISSOLVED=16). No inner cid (Packet cid = X-Request-Id).
+export function buildDisband(numericChatId: string): number[] {
+  return [
+    ...varint((1 << 3) | 0), ...varint(BigInt(numericChatId)), // field 1 chatId (int64)
+    ...vint(18, 1),                                            // field 18 isDissolved = true
+    ...varint((231 << 3) | 0), 16,                             // field 231 updateFields = IS_DISSOLVED(16)
+  ];
 }
 
 // PutChatRequest cmd 13: type=1 (P2P=1, GROUP=2) userIds/chatterIds; groupName=3; chatterIds=6; isCrossTenant=12; cid=16

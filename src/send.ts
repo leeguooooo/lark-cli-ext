@@ -1,7 +1,7 @@
 import { readLarkCookies } from "./cookies.ts";
 import { callGateway } from "./gateway.ts";
 import { findRealLarkCli, runLarkCli } from "./larkcli.ts";
-import { buildPutMessage, buildCreateP2P, buildCreateGroup, buildSearch, parseSearch, firstNumericId, type SearchHit } from "./packet.ts";
+import { buildPutMessage, buildCreateP2P, buildCreateGroup, buildDisband, buildSearch, parseSearch, firstNumericId, type SearchHit } from "./packet.ts";
 import { getCached, putCached } from "./config.ts";
 
 // The gateway works in INTERNAL NUMERIC ids, not open ids (oc_/ou_). The one reliable bridge is
@@ -100,4 +100,17 @@ export async function resolveChat(ref: string, cookie: string, as = "user", self
 export async function sendToChat(ref: string, text: string, cookie: string, as = "user", selfDir?: string): Promise<SendResult> {
   const numeric = await resolveChat(ref, cookie, as, selfDir);
   return sendText(numeric, text, cookie);
+}
+
+/** Dissolve (disband) a group chat by its numeric chat id. cmd 72 PatchGroupChatRequest{isDissolved:true}. */
+export async function disbandGroup(numericChatId: string, cookie: string): Promise<{ numericChatId: string; status: number }> {
+  const r = await callGateway(72, "5.7.0", buildDisband(numericChatId), { cookie });
+  if (r.status !== 0) throw new Error("解散群失败（cmd72 status=" + r.status + "，可能不是群主或非群聊）");
+  return { numericChatId, status: r.status };
+}
+
+/** Resolve an oc_/numeric group ref, then disband it (groups only; p2p throws via resolveChat). */
+export async function disbandChat(ref: string, cookie: string, as = "user", selfDir?: string): Promise<{ numericChatId: string; status: number }> {
+  const numericChatId = await resolveChat(ref, cookie, as, selfDir);
+  return disbandGroup(numericChatId, cookie);
 }

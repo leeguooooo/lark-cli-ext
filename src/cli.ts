@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, sendToChat } from "./send.ts";
+import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, sendToChat, disbandChat } from "./send.ts";
 import { readLarkCookies } from "./cookies.ts";
 import { runShim } from "./shim.ts";
 import { findRealLarkCli } from "./larkcli.ts";
@@ -73,6 +73,12 @@ try {
       { const r = await sendToChat(ref, text, cookie(), as); out({ ok: true, data: { message_id: r.messageId, chat_id: r.numericChatId }, ...r }); }
       break;
     }
+    case "disband-group": {              // --chat <oc_...|numeric>   (dissolve a group you own; groups only)
+      const ref = arg("--chat"); const as = arg("--as") ?? "user";
+      if (!ref) fail("用法: lark-cli-ext disband-group --chat <oc_...|数字ID>");
+      { const r = await disbandChat(ref!, cookie(), as); out({ ok: true, data: { chat_id: r.numericChatId, dissolved: true }, ...r }); }
+      break;
+    }
     case "send-group": {                 // --name <group name> --text
       const name = arg("--name"); const text = arg("--text");
       if (!name || text == null) fail("用法: lark-cli-ext send-group --name <群名> --text <内容>");
@@ -116,7 +122,7 @@ try {
       break;
     }
     case "version": case "--version": case "-v":
-      out({ ok: true, name: "lark-cli-ext", version: "0.1.0" });
+      out({ ok: true, name: "lark-cli-ext", version: "0.1.1" });
       break;
     default:
       process.stdout.write([
