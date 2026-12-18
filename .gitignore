@@ -1,0 +1,11 @@
+node_modules/
+dist/
+out/
+*.log
+.DS_Store
+# never commit secrets or captured sessions
+*cookie*
+*.session
+*.bin
+*.b64
+.lark-cli-ext/

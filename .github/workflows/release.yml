@@ -1,0 +1,37 @@
+# Build the macOS binaries on tag push and attach them to the GitHub Release.
+# No npm publish, no tokens beyond the built-in GITHUB_TOKEN.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runs_on: macos-14,        bun_target: bun-darwin-arm64 }
+          - { target: darwin-x64,   runs_on: macos-15-intel,   bun_target: bun-darwin-x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - name: Build
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          bun build --compile --minify --target=${{ matrix.bun_target }} src/cli.ts --outfile dist/lark-cli-ext
+          mkdir -p out
+          tar -czf "out/lark-cli-ext-${{ matrix.target }}.tar.gz" -C dist lark-cli-ext
+          shasum -a 256 "out/lark-cli-ext-${{ matrix.target }}.tar.gz" > "out/lark-cli-ext-${{ matrix.target }}.tar.gz.sha256"
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/lark-cli-ext-${{ matrix.target }}.tar.gz
+            out/lark-cli-ext-${{ matrix.target }}.tar.gz.sha256
