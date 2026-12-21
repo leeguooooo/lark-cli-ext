@@ -24,6 +24,24 @@ lark-cli-ext disband-group --chat <oc_...|数字ID>     # 解散你拥有的群�
 lark-cli-ext search      --query <关键词>
 ```
 
+### @ 人和回复（send / send-chat）
+
+```
+# 真正的 @（对方收到提醒）：名字 / ou_ / 数字ID，可重复或逗号分隔
+lark-cli-ext send-chat --chat oc_xxx --text "请看一下 @张三" --mention 张三
+lark-cli-ext send-chat --chat oc_xxx --text "请看一下" --mention ou_xxx,7546...   # 正文没写 @名字 的放最前
+lark-cli-ext send-chat --chat oc_xxx --text '<at user_id="ou_xxx">张三</at> 请看一下'  # 正文里的 <at> 标签也会变成真正的 @
+
+# 回复某条消息：om_ 自动换成内部数字ID（给 om_ 时可以不写 --chat）
+lark-cli-ext send-chat --reply-to om_xxx --text "收到"
+lark-cli-ext send-chat --chat oc_xxx --reply-to om_xxx --text "收到" --thread   # 回复进话题（默认是引用回复）
+lark-cli-ext send --numeric <会话ID> --root <数字ID> --parent <数字ID> --text "..."
+```
+
+- @ 的写法：消息里放 AT 元素（`AtProperty{userId, "@名字"}`）并把对方数字ID放进 `PutMessageRequest.atUserIdList`（字段 14），服务端据此提醒。
+- `--mention` 的名字先在本群成员里精确匹配（cmd 44），找不到再全局搜索；ou_ 先经开放接口换成名字。
+- 回复对象是一条回复时，root 沿用它的根消息。om_ → 数字ID：`lark-cli im +messages-mget` 拿到会话位置，再用 cmd 43 按位置取内部消息。
+
 ## 限制
 
 - 目前仅 macOS + Chrome。

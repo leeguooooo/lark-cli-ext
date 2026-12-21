@@ -29,19 +29,79 @@ export function decodePacket(buf: Uint8Array): PacketResp {
 
 // ---- requests ----
 // PutMessageRequest cmd 5: type=1(TEXT=4) content=2 chatId=3 rootId=4 parentId=5 cid=6 isNotified=7 version=9
-// Content.richText = field 14; RichText{elementIds=1, innerText=2, elements=3}
-// RichTextElements.dictionary = map field 1 (key=1,val=2); RichTextElement{tag=1(TEXT=1), property=3(TextProperty bytes)}
-export function buildPutMessage(text: string, numericChatId: string, reply?: { rootId: string; parentId: string }, cid: string = uuid()): { payload: number[]; cid: string } {
-  const eid = rid();
-  const textProp = ld(1, str(text));                 // TextProperty{content=1}
-  const element = [...vint(1, 1), ...ld(3, textProp)]; // RichTextElement{tag=TEXT, property}
-  const mapEntry = [...ld(1, str(eid)), ...ld(2, element)];
-  const richText = [...ld(1, str(eid)), ...ld(2, str(text)), ...ld(3, ld(1, mapEntry))];
+//   isReplyInThread=12 (bool) atUserIdList=14 (repeated int64: numeric ids of the people @-ed; this is what notifies them)
+// Content.richText = field 14; RichText{elementIds=1, innerText=2, elements=3, atIds=6 (element ids of the AT elements)}
+// RichTextElements.dictionary = map field 1 (key=1,val=2); RichTextElement{tag=1, property=3 (bytes)}
+//   tag TEXT=1 -> TextProperty{content=1};  tag AT=5 -> AtProperty{userId=1 (numeric), content=2 ("@名字")}
+// (field numbers from the Lark web client's own proto descriptor, verified against the live gateway)
+export type Segment = { kind: "text"; text: string } | { kind: "at"; userId: string; name: string };
+export interface PutOpts { rootId?: string; parentId?: string; replyInThread?: boolean; }
+
+export function buildPutMessage(body: string | Segment[], numericChatId: string, opts?: PutOpts, cid: string = uuid()): { payload: number[]; cid: string } {
+  const segs: Segment[] = typeof body === "string" ? [{ kind: "text", text: body }] : body.length ? body : [{ kind: "text", text: "" }];
+  const ids: string[] = []; const atIds: string[] = []; const entries: number[] = []; const atUsers: string[] = [];
+  let inner = "";
+  for (const s of segs) {
+    const eid = rid();
+    let element: number[];
+    if (s.kind === "at") {
+      const shown = "@" + s.name;
+      element = [...vint(1, 5), ...ld(3, [...ld(1, str(s.userId)), ...ld(2, str(shown))])];
+      atIds.push(eid); inner += shown;
+      if (!atUsers.includes(s.userId)) atUsers.push(s.userId);
+    } else {
+      element = [...vint(1, 1), ...ld(3, ld(1, str(s.text)))];
+      inner += s.text;
+    }
+    ids.push(eid);
+    entries.push(...ld(1, [...ld(1, str(eid)), ...ld(2, element)]));
+  }
+  const richText: number[] = [];
+  for (const id of ids) richText.push(...ld(1, str(id)));
+  richText.push(...ld(2, str(inner)), ...ld(3, entries));
+  for (const id of atIds) richText.push(...ld(6, str(id)));
   const content = ld(14, richText);          // Content { richText = field 14 }
   const payload = [...vint(1, 4), ...ld(2, content), ...ld(3, str(numericChatId)), // PutMessageRequest { content = field 2 }
-    ...(reply ? [...ld(4, str(reply.rootId)), ...ld(5, str(reply.parentId))] : []),
-    ...ld(6, str(cid)), ...vint(7, 1), ...vint(9, 1)];
+    ...(opts?.rootId ? ld(4, str(opts.rootId)) : []), ...(opts?.parentId ? ld(5, str(opts.parentId)) : []),
+    ...ld(6, str(cid)), ...vint(7, 1), ...vint(9, 1),
+    ...(opts?.replyInThread ? vint(12, 1) : [])];
+  for (const u of atUsers) payload.push(...varint((14 << 3) | 0), ...varint(BigInt(u))); // int64: BigInt, never a JS number
   return { payload, cid };
+}
+
+// PullChatMessagesRequest cmd 7: chatId=1 position=2 count=3 type=4 (BEFORE=1 AFTER=2 LATEST=3)
+// -> PullChatMessagesResponse { messages=1 map<string id, entities.Message> }
+// entities.Message { id=1 fromId=3 createTime=4 rootId=8 parentId=9 chatId=10 position=13 threadId=20 createTimeMs=62 atUserIdList=64 }
+export function buildPullChatMessages(numericChatId: string, type: 1 | 2 | 3, count = 50, position?: number): number[] {
+  return [...ld(1, str(numericChatId)), ...(position != null ? vint(2, position) : []), ...vint(3, count), ...vint(4, type)];
+}
+export interface GwMessage { id: string; fromId: string; createTime: number; createTimeMs: number; rootId: string; parentId: string; position: number; atUserIds: string[]; }
+export function parseChatMessages(payload: Uint8Array | null): GwMessage[] {
+  if (!payload) return [];
+  const td = new TextDecoder(); const out: GwMessage[] = [];
+  for (const f of decodeFields(payload)) {
+    if (f.no !== 1 || !f.bytes) continue;
+    const val = decodeFields(f.bytes).find((g) => g.no === 2 && g.bytes);
+    if (!val?.bytes) continue;
+    const m: GwMessage = { id: "", fromId: "", createTime: 0, createTimeMs: 0, rootId: "", parentId: "", position: -1, atUserIds: [] };
+    for (const g of decodeFields(val.bytes)) {
+      const s = () => (g.bytes ? td.decode(g.bytes) : "");
+      if (g.no === 1) m.id = s(); else if (g.no === 3) m.fromId = s();
+      else if (g.no === 4 && g.wt === 0) m.createTime = Number(g.v);
+      else if (g.no === 8) m.rootId = s(); else if (g.no === 9) m.parentId = s();
+      else if (g.no === 13 && g.wt === 0) m.position = Number(g.v);
+      else if (g.no === 62 && g.wt === 0) m.createTimeMs = Number(g.v);
+      else if (g.no === 64) {
+        if (g.wt === 0) m.atUserIds.push(g.v.toString());
+        else if (g.bytes) { // packed
+          let i = 0; const b = g.bytes;
+          while (i < b.length) { let s2 = 0n, v = 0n; while (true) { const x = b[i++]; v |= BigInt(x & 127) << s2; if (!(x & 128)) break; s2 += 7n; } m.atUserIds.push(v.toString()); }
+        }
+      }
+    }
+    if (m.id) out.push(m);
+  }
+  return out.sort((a, b) => a.position - b.position);
 }
 
 // PatchGroupChatRequest cmd 72: dissolve a group. chatId=1 (int64 varint), isDissolved=18 (bool),

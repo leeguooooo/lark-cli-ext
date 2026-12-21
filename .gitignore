@@ -5,6 +5,7 @@ out/
 .DS_Store
 # never commit secrets or captured sessions
 *cookie*
+!src/cookies.ts
 *.session
 *.bin
 *.b64

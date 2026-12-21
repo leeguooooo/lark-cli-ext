@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, sendToChat, disbandChat } from "./send.ts";
+import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, resolveChat, disbandChat, buildSegments, resolveReply, type ReplyTarget } from "./send.ts";
+import type { PutOpts } from "./packet.ts";
 import { readLarkCookies } from "./cookies.ts";
 import { runShim } from "./shim.ts";
 import { findRealLarkCli } from "./larkcli.ts";
@@ -7,6 +8,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
+const VERSION = "0.2.0";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 const SHIM_MARK = "# lark-cli-ext shim";
@@ -16,6 +18,13 @@ function arg(flag: string): string | undefined {
   const i = process.argv.indexOf(flag);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
+/** every value of a repeatable flag, comma-split: --mention a --mention b,c -> [a,b,c] */
+function argAll(flag: string): string[] {
+  const vals: string[] = [];
+  process.argv.forEach((a, i) => { if (a === flag && process.argv[i + 1] != null) vals.push(...process.argv[i + 1].split(",")); });
+  return vals.map((s) => s.trim()).filter(Boolean);
+}
+const has = (flag: string) => process.argv.includes(flag);
 function out(obj: unknown) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 function fail(msg: string, code = 1): never { out({ ok: false, error: msg }); process.exit(code); }
 
@@ -50,12 +59,26 @@ try {
       out({ ok: true, numericChatId: await resolveGroupByName(name, cookie()) });
       break;
     }
-    case "send": {                       // --numeric <internal chat id> --text [--root <mid> --parent <mid>]
-      const numeric = arg("--numeric"); const text = arg("--text");
-      if (!numeric || text == null) fail("用法: lark-cli-ext send --numeric <内部数字会话ID> --text <内容>");
-      const root = arg("--root"); const parent = arg("--parent");
-      const r = await sendText(numeric, text, cookie(), root && parent ? { rootId: root, parentId: parent } : undefined);
-      out({ ok: true, data: { message_id: r.messageId, chat_id: r.numericChatId }, ...r });
+    case "send":                         // --numeric <internal chat id> --text [--mention ..] [--reply-to om_|mid] [--root --parent] [--thread]
+    case "send-chat": {                  // --chat <oc_...|numeric> --text  (same options; --chat optional with --reply-to om_)
+      const text = arg("--text"); const as = arg("--as") ?? "user";
+      const chatRef = cmd === "send" ? arg("--numeric") : arg("--chat");
+      const replyTo = arg("--reply-to"); const root = arg("--root"); const parent = arg("--parent");
+      if (text == null || (!chatRef && !replyTo?.startsWith("om_")))
+        fail(cmd === "send" ? "用法: lark-cli-ext send --numeric <内部数字会话ID> --text <内容> [--mention ...] [--reply-to ...]"
+                            : "用法: lark-cli-ext send-chat --chat <oc_...|数字ID> --text <内容> [--mention ...] [--reply-to om_...]");
+      const ck = cookie();
+      let reply: ReplyTarget | undefined; let numericChatId: string;
+      if (replyTo) { reply = await resolveReply(replyTo, chatRef, ck, as); numericChatId = reply.numericChatId; }
+      else numericChatId = await resolveChat(chatRef!, ck, as);
+      const opts: PutOpts | undefined = reply ? { rootId: root ?? reply.rootId, parentId: parent ?? reply.parentId }
+        : (root || parent) ? { rootId: root ?? parent, parentId: parent ?? root } : undefined;
+      if (opts && has("--thread")) opts.replyInThread = true;
+      const chatOc = reply?.chatOc ?? (chatRef?.startsWith("oc_") ? chatRef : undefined);
+      const { segments, mentions } = await buildSegments(text!, argAll("--mention"), { cookie: ck, numericChatId, chatOc, as });
+      const r = await sendText(numericChatId, segments, ck, opts);
+      out({ ok: true, data: { message_id: r.messageId, chat_id: r.numericChatId }, ...r,
+        ...(mentions.length ? { mentions } : {}), ...(opts ? { reply: { rootId: opts.rootId, parentId: opts.parentId, thread: !!opts.replyInThread } } : {}) });
       break;
     }
     case "send-person": {                // --name <display name> --text   (external person, canonical p2p)
@@ -65,12 +88,6 @@ try {
       const numericUser = await resolveUserByName(name, ck);
       const chat = await p2pChatForUser(numericUser, ck);
       { const r = await sendText(chat, text, ck); out({ ok: true, data: { message_id: r.messageId, chat_id: r.numericChatId }, ...r }); }
-      break;
-    }
-    case "send-chat": {                  // --chat <oc_...|numeric> --text   (resolves oc_ groups)
-      const ref = arg("--chat"); const text = arg("--text"); const as = arg("--as") ?? "user";
-      if (!ref || text == null) fail("用法: lark-cli-ext send-chat --chat <oc_...|数字ID> --text <内容>");
-      { const r = await sendToChat(ref, text, cookie(), as); out({ ok: true, data: { message_id: r.messageId, chat_id: r.numericChatId }, ...r }); }
       break;
     }
     case "disband-group": {              // --chat <oc_...|numeric>   (dissolve a group you own; groups only)
@@ -122,7 +139,7 @@ try {
       break;
     }
     case "version": case "--version": case "-v":
-      out({ ok: true, name: "lark-cli-ext", version: "0.1.1" });
+      out({ ok: true, name: "lark-cli-ext", version: VERSION });
       break;
     default:
       process.stdout.write([
@@ -131,7 +148,14 @@ try {
         "  lark-cli-ext doctor                                   检查登录态和网关",
         "  lark-cli-ext send-person --name <姓名> --text <...>    给外部的人发（解析到本人能看到的单聊）",
         "  lark-cli-ext send-group  --name <群名> --text <...>    给外部群发",
-        "  lark-cli-ext send        --numeric <id> --text <...>  给已知内部数字会话ID发（可加 --root/--parent 回复）",
+        "  lark-cli-ext send        --numeric <id> --text <...>  给已知内部数字会话ID发",
+        "  lark-cli-ext send-chat   --chat <oc_...|数字ID> --text <...>   给已知会话发（oc_ 群自动解析）",
+        "      send / send-chat 可选：",
+        "        --mention <名字|ou_...|数字ID>   真正的 @（对方收到提醒），可重复或逗号分隔；正文里写了「@名字」就地替换，否则放最前",
+        "                                        正文里的 <at user_id=\"ou_…\">名字</at> 也会变成真正的 @",
+        "        --reply-to <om_...|数字消息ID>   回复某条消息（om_ 自动换成内部ID；send-chat 给 om_ 时可省略 --chat）",
+        "        --root <数字ID> --parent <数字ID>  直接指定回复的根/父消息   --thread  回复进话题（默认是引用回复）",
+        "  lark-cli-ext disband-group --chat <oc_...|数字ID>        解散你拥有的群",
         "  lark-cli-ext create-group --name <群名> --members 名1,名2   建（外部）群，自动把名字解析成成员",
         "  lark-cli-ext search      --query <关键词>              搜人/群，拿数字ID",
         "  lark-cli-ext resolve-user/--group --name <...>        只解析数字ID",
