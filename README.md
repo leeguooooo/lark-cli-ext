@@ -42,6 +42,16 @@ lark-cli-ext send --numeric <会话ID> --root <数字ID> --parent <数字ID> --t
 - `--mention` 的名字先在本群成员里精确匹配（cmd 44），找不到再全局搜索；ou_ 先经开放接口换成名字。
 - 回复对象是一条回复时，root 沿用它的根消息。om_ → 数字ID：`lark-cli im +messages-mget` 拿到会话位置，再用 cmd 43 按位置取内部消息。
 
+## 飞书和 Lark
+
+飞书（feishu.cn）和 Lark（larksuite.com）都支持，按下面的顺序决定用哪个：
+
+1. 环境变量 `LARK_EXT_BRAND=feishu` 或 `lark`；
+2. 否则跟 lark-cli 登录时选的品牌（`~/.lark-cli/config.json` 的 `brand`）；
+3. 都没有时看 Chrome 里哪个域名有登录态（都有时用 Lark）。
+
+登录 cookie 从对应域名读，网关也跟着换：飞书是 `internal-api-lark-api.feishu.cn`，Lark 默认是日本租户的 `internal-api-lark-api-jp.larksuite.com`。其它 Lark 区域用 `LARK_EXT_GATEWAY` 指定。`lark-cli-ext doctor` 会打印当前品牌和网关。
+
 ## 限制
 
 - 目前仅 macOS + Chrome。

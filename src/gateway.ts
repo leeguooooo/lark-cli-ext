@@ -1,9 +1,8 @@
 import { encodePacket, decodePacket, uuid, type PacketResp } from "./packet.ts";
 import { toBytes } from "./wire.ts";
+import { activeBrand, gatewayFor } from "./brand.ts";
 
-// Default tenant host. Lark intl JP tenant uses the -jp host; others differ (feishu.cn, lark-api.larksuite.com…).
-// Override with LARK_EXT_GATEWAY. Resolved host is cached per cookie set in the config dir.
-export const DEFAULT_GATEWAY = "https://internal-api-lark-api-jp.larksuite.com/im/gateway/";
+// Host per brand (src/brand.ts): Lark JP tenant by default, feishu.cn for Feishu. Override with LARK_EXT_GATEWAY.
 
 export interface GatewayOpts { cookie: string; gateway?: string; webVersion?: string; }
 
@@ -15,7 +14,7 @@ export async function callGateway(
   cid: string = uuid(),
 ): Promise<PacketResp> {
   const body = encodePacket(cmd, payload, cid);
-  const gw = opts.gateway ?? process.env.LARK_EXT_GATEWAY ?? DEFAULT_GATEWAY;
+  const gw = opts.gateway ?? gatewayFor(activeBrand());
   const res = await fetch(gw, {
     method: "POST",
     headers: {

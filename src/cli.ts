@@ -2,13 +2,14 @@
 import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, resolveChat, disbandChat, buildSegments, resolveReply, type ReplyTarget } from "./send.ts";
 import type { PutOpts } from "./packet.ts";
 import { readLarkCookies } from "./cookies.ts";
+import { gatewayFor } from "./brand.ts";
 import { runShim } from "./shim.ts";
 import { findRealLarkCli } from "./larkcli.ts";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 const SHIM_MARK = "# lark-cli-ext shim";
@@ -41,7 +42,7 @@ try {
   switch (cmd) {
     case "doctor": {
       const ck = readLarkCookies();
-      out({ ok: true, platform: process.platform, profile: ck.profile, cookies: ck.names, gateway: process.env.LARK_EXT_GATEWAY ?? "default(jp)" });
+      out({ ok: true, platform: process.platform, brand: ck.brand, profile: ck.profile, cookies: ck.names, gateway: gatewayFor(ck.brand) });
       break;
     }
     case "search": {                     // --query <text>
