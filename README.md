@@ -42,6 +42,16 @@ lark-cli-ext send --numeric <会话ID> --root <数字ID> --parent <数字ID> --t
 - `--mention` 的名字先在本群成员里精确匹配（cmd 44），找不到再全局搜索；ou_ 先经开放接口换成名字。
 - 回复对象是一条回复时，root 沿用它的根消息。om_ → 数字ID：`lark-cli im +messages-mget` 拿到会话位置，再用 cmd 43 按位置取内部消息。
 
+## 升级
+
+```
+lark-cli-ext upgrade           # 升级到最新版（原地替换当前这份二进制）
+lark-cli-ext upgrade --check   # 只看有没有新版
+lark-cli-ext upgrade --json    # 同上，JSON 输出（use 管理器读这个）
+```
+
+升级只换 lark-cli-ext 自己：不装 lark-cli，也不新装 lark-cli 外壳（已装的外壳照常可用）。每天最多查一次新版，有新版时在 stderr 打一行提示；`LARK_CLI_EXT_NO_UPDATE_CHECK=1` 或 `USE_NO_UPDATE_CHECK=1` 关掉。0.3.0 及更早的版本没有 `upgrade`，重跑一次上面的安装命令即可。
+
 ## 飞书和 Lark
 
 飞书（feishu.cn）和 Lark（larksuite.com）都支持，按下面的顺序决定用哪个：

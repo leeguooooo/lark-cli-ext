@@ -1,6 +1,6 @@
 {
   "name": "lark-cli-ext",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "lark-cli 拓展插件：让 lark-cli 能给外部的人和外部群发消息、建外部群（走飞书网页内部网关，用本机 Chrome 登录态，无需开着浏览器）",
   "type": "module",
   "bin": {

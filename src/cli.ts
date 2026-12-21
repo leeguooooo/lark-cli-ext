@@ -5,11 +5,12 @@ import { readLarkCookies } from "./cookies.ts";
 import { gatewayFor } from "./brand.ts";
 import { runShim } from "./shim.ts";
 import { findRealLarkCli } from "./larkcli.ts";
+import { cmdUpgrade, maybeNotice, runUpdateCheck, UPDATE_CHECK_COMMAND } from "./upgrade.ts";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 const SHIM_MARK = "# lark-cli-ext shim";
@@ -36,6 +37,11 @@ if (cmd === "__shim") {
   const code = await runShim(process.argv.slice(3), SHIM_DIR);
   process.exit(code);
 }
+
+if (cmd === UPDATE_CHECK_COMMAND) { await runUpdateCheck(); process.exit(0); }
+if (cmd === "upgrade") process.exit(await cmdUpgrade(VERSION, { check: has("--check"), json: has("--json") }));
+// Compiled binary: execPath is lark-cli-ext itself; from source, bun plus the script.
+maybeNotice(VERSION, cmd, /^bun(\.exe)?$/i.test(process.execPath.split("/").pop() ?? "") ? [process.execPath, process.argv[1]] : [process.execPath]);
 
 try {
   const cookie = () => getCookie();
@@ -157,6 +163,7 @@ try {
         "        --reply-to <om_...|数字消息ID>   回复某条消息（om_ 自动换成内部ID；send-chat 给 om_ 时可省略 --chat）",
         "        --root <数字ID> --parent <数字ID>  直接指定回复的根/父消息   --thread  回复进话题（默认是引用回复）",
         "  lark-cli-ext disband-group --chat <oc_...|数字ID>        解散你拥有的群",
+        "  lark-cli-ext upgrade [--check|--json]                 升级到最新版（--check / --json 只查不改）",
         "  lark-cli-ext create-group --name <群名> --members 名1,名2   建（外部）群，自动把名字解析成成员",
         "  lark-cli-ext search      --query <关键词>              搜人/群，拿数字ID",
         "  lark-cli-ext resolve-user/--group --name <...>        只解析数字ID",

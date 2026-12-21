@@ -1,4 +1,6 @@
-# Build the macOS binaries on tag push and attach them to the GitHub Release.
+# Build the macOS binaries on tag push, then publish them to the GitHub Release in one step.
+# The release is created only after every build passed, so "latest" never points at a release
+# that is missing an architecture (lark-cli-ext upgrade and install.sh download from it).
 # No npm publish, no tokens beyond the built-in GITHUB_TOKEN.
 name: release
 on:
@@ -6,32 +8,48 @@ on:
     tags: ["v*"]
   workflow_dispatch: {}
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runs_on }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
-          - { target: darwin-arm64, runs_on: macos-15,        bun_target: bun-darwin-arm64 }
-          - { target: darwin-x64,   runs_on: macos-15-intel,   bun_target: bun-darwin-x64 }
+          - { target: darwin-arm64, runs_on: macos-15,       bun_target: bun-darwin-arm64 }
+          - { target: darwin-x64,   runs_on: macos-15-intel, bun_target: bun-darwin-x64 }
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: latest }
+      - run: bun test
       - name: Build
         run: |
           set -euo pipefail
           v="${GITHUB_REF_NAME#v}"
           bun build --compile --minify --target=${{ matrix.bun_target }} src/cli.ts --outfile dist/lark-cli-ext
+          got=$(./dist/lark-cli-ext --version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+          [ "$got" = "$v" ] || { echo "binary reports $got, tag is $v"; exit 1; }
           mkdir -p out
           tar -czf "out/lark-cli-ext-${{ matrix.target }}.tar.gz" -C dist lark-cli-ext
-          shasum -a 256 "out/lark-cli-ext-${{ matrix.target }}.tar.gz" > "out/lark-cli-ext-${{ matrix.target }}.tar.gz.sha256"
-      - name: Upload to release
-        uses: softprops/action-gh-release@v2
+          (cd out && shasum -a 256 "lark-cli-ext-${{ matrix.target }}.tar.gz" > "lark-cli-ext-${{ matrix.target }}.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            out/lark-cli-ext-${{ matrix.target }}.tar.gz
-            out/lark-cli-ext-${{ matrix.target }}.tar.gz.sha256
+          name: ${{ matrix.target }}
+          path: out/lark-cli-ext-*
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          ls lark-cli-ext-darwin-arm64.tar.gz lark-cli-ext-darwin-arm64.tar.gz.sha256 lark-cli-ext-darwin-x64.tar.gz lark-cli-ext-darwin-x64.tar.gz.sha256
+          gh release create "$GITHUB_REF_NAME" --verify-tag -R "$GITHUB_REPOSITORY" --generate-notes lark-cli-ext-*
+        env:
+          GH_TOKEN: ${{ github.token }}
