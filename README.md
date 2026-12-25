@@ -46,6 +46,21 @@ lark-cli-ext send --numeric <会话ID> --root <数字ID> --parent <数字ID> --t
 - `--mention` 的名字先在本群成员里精确匹配（cmd 44），找不到再全局搜索；ou_ 先经开放接口换成名字。
 - 回复对象是一条回复时，root 沿用它的根消息。om_ → 数字ID：`lark-cli im +messages-mget` 拿到会话位置，再用 cmd 43 按位置取内部消息。
 
+### 按名字找私聊（装了 lark-cli 外壳时）
+
+`lark-cli im +chat-search` 只搜群，按同事的英文名搜不到你们的私聊。以用户身份搜关键词时，外壳会同时查一次 `contact +search-user`，把匹配的私聊放进 `data.p2p_chats`：
+
+```
+lark-cli im +chat-search --as user --query sample --format json
+# data.chats      原来的群结果，不变
+# data.p2p_chats  匹配的私聊：chat_id、name、open_id、enterprise_email、match_segments（没有匹配时不出现）
+```
+
+- `--jq` 和 table / csv 等格式的标准输出不变，有匹配的私聊时在 stderr 提示一行（这些写法要明写 `--as user`）。
+- 机器人身份不查。带群筛选（`--member-ids`、`--search-types`、`--chat-modes`、`--is-manager`、`--exclude-muted`、`--disable-search-by-user`）、用 `--page-token` 翻页或关键词超过 50 字时也不查。
+- 两个查询同时跑，群结果出来后最多再等 1.5 秒。联系人没查成时原结果照常输出，stderr 提示改用 `contact +search-user`。
+- 登录没有 `contact:user:search` 权限时，提示一次后一天内不再查；通过外壳运行 `auth`、`config` 或 `profile` 命令后会重新查。
+
 ## 升级
 
 ```
