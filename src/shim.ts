@@ -3,7 +3,9 @@
 // to an EXTERNAL target fails with a cross-tenant / external error (230038/230027/232033) do we
 // retry the SAME text via the gateway, then print a lark-cli-shaped success. Anything we can't
 // safely re-resolve prints the original error untouched.
+// `im +chat-search` as the user also gets the matching 1:1 chats (see chat-search.ts).
 import { findRealLarkCli, runLarkCli, externalErrorCode } from "./larkcli.ts";
+import { forgetNoScope, planChatSearch, runChatSearch } from "./chat-search.ts";
 import { getCookie, sendToChat, chatInfoByOc } from "./send.ts";
 
 function flag(args: string[], name: string): string | undefined {
@@ -28,11 +30,18 @@ export async function runShim(args: string[], selfDir: string): Promise<number> 
   const real = findRealLarkCli(selfDir);
   if (!real) { process.stderr.write("lark-cli-ext shim: 找不到真正的 lark-cli（请确认它已安装且在 PATH 上）\n"); return 127; }
 
+  if (args[0] === "im" && args[1] === "+chat-search") {
+    const plan = planChatSearch(args);
+    if (plan) return await runChatSearch(real, args, plan);
+  }
+
   const isSend = args[0] === "im" && args[1] === "+messages-send";
   if (!isSend) {
     // transparent passthrough, inherit stdio, zero interference
     const p = Bun.spawn([real, ...args], { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-    return await p.exited;
+    const code = await p.exited;
+    if (args[0] === "auth" || args[0] === "config" || args[0] === "profile") forgetNoScope();
+    return code;
   }
 
   // capture send output so we can detect an external-target failure
