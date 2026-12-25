@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 const SHIM_MARK = "# lark-cli-ext shim";
