@@ -71,6 +71,8 @@ lark-cli-ext upgrade --json    # 同上，JSON 输出（use 管理器读这个�
 
 升级只换 lark-cli-ext 自己：不装 lark-cli，也不新装 lark-cli 外壳（已装的外壳照常可用）。每天最多查一次新版，有新版时在 stderr 打一行提示；`LARK_CLI_EXT_NO_UPDATE_CHECK=1` 或 `USE_NO_UPDATE_CHECK=1` 关掉。0.3.0 及更早的版本没有 `upgrade`，重跑一次上面的安装命令即可。
 
+从旧版升级且已启用外壳的用户，可再运行一次 `lark-cli-ext shim install`。新版外壳会按当前 PATH 查找 npm 安装的 lark-cli，普通命令直接运行其二进制文件。安装向导和首次下载仍由 npm 入口处理。
+
 ## 飞书和 Lark
 
 飞书（feishu.cn）和 Lark（larksuite.com）都支持，按下面的顺序决定用哪个：

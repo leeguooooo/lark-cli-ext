@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { wrapper } from "./wrapper.ts";
 import { getCookie, sendText, createGroup, createGroupByNames, resolveUserByName, resolveGroupByName, p2pChatForUser, search, resolveChat, disbandChat, buildSegments, resolveReply, type ReplyTarget } from "./send.ts";
 import type { PutOpts } from "./packet.ts";
 import { readLarkCookies } from "./cookies.ts";
@@ -10,7 +11,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 const SHIM_MARK = "# lark-cli-ext shim";
@@ -129,7 +130,7 @@ try {
         mkdirSync(SHIM_DIR, { recursive: true });
         if (existsSync(SHIM_PATH) && !readFileSync(SHIM_PATH, "utf8").includes(SHIM_MARK))
           fail("~/.local/bin/lark-cli 已存在且不是本工具的外壳，没覆盖。请先处理它。");
-        writeFileSync(SHIM_PATH, "#!/bin/sh\n" + SHIM_MARK + "\nexec " + JSON.stringify(selfBin()) + " __shim \"$@\"\n");
+        writeFileSync(SHIM_PATH, wrapper(selfBin(), SHIM_MARK));
         chmodSync(SHIM_PATH, 0o755);
         const real = findRealLarkCli(SHIM_DIR);
         const pathDirs = (process.env.PATH ?? "").split(":");

@@ -4,7 +4,7 @@
 // retry the SAME text via the gateway, then print a lark-cli-shaped success. Anything we can't
 // safely re-resolve prints the original error untouched.
 // `im +chat-search` as the user also gets the matching 1:1 chats (see chat-search.ts).
-import { findRealLarkCli, runLarkCli, externalErrorCode } from "./larkcli.ts";
+import { nativeCli, findRealLarkCli, runLarkCli, externalErrorCode } from "./larkcli.ts";
 import { forgetNoScope, planChatSearch, runChatSearch } from "./chat-search.ts";
 import { getCookie, sendToChat, chatInfoByOc } from "./send.ts";
 
@@ -27,8 +27,9 @@ function extractText(args: string[]): string | null {
 }
 
 export async function runShim(args: string[], selfDir: string): Promise<number> {
-  const real = findRealLarkCli(selfDir);
-  if (!real) { process.stderr.write("lark-cli-ext shim: 找不到真正的 lark-cli（请确认它已安装且在 PATH 上）\n"); return 127; }
+  const launcher = findRealLarkCli(selfDir);
+  if (!launcher) { process.stderr.write("lark-cli-ext shim: 找不到真正的 lark-cli（请确认它已安装且在 PATH 上）\n"); return 127; }
+  const real = nativeCli(launcher, args[0]);
 
   if (args[0] === "im" && args[1] === "+chat-search") {
     const plan = planChatSearch(args);
