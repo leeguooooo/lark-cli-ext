@@ -106,3 +106,9 @@ lark-use upgrade --json    # 同上，JSON 输出（use 管理器读这个）
 ```
 bun run build    # 产出 dist/lark-use 单文件二进制
 ```
+
+## 维护
+
+- 仓库原名 lark-cli-ext。**不要再建叫 `leeguooooo/lark-cli-ext` 的仓库**，GitHub 对旧地址的跳转会因此失效，旧版本的升级和以前的安装命令就断了。
+- 发版时 `lark-use-*` 和 `lark-cli-ext-*` 两套安装包都要传，旧版本按旧文件名下载。
+- 外壳标记 `# lark-cli-ext shim` 和 `~/.lark-cli-ext` 目录不能改，已装的外壳和式神靠它们识别。
