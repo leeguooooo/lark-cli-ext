@@ -1,13 +1,14 @@
 {
-  "name": "lark-cli-ext",
-  "version": "0.5.1",
-  "description": "lark-cli 拓展插件：让 lark-cli 能给外部的人和外部群发消息、建外部群（走飞书网页内部网关，用本机 Chrome 登录态，无需开着浏览器）",
+  "name": "lark-use",
+  "version": "0.6.0",
+  "description": "原名 lark-cli-ext。lark-cli 拓展插件：让 lark-cli 能给外部的人和外部群发消息、建外部群（走飞书网页内部网关，用本机 Chrome 登录态，无需开着浏览器）",
   "type": "module",
   "bin": {
+    "lark-use": "./src/cli.ts",
     "lark-cli-ext": "./src/cli.ts"
   },
   "scripts": {
-    "build": "bun build --compile --minify src/cli.ts --outfile dist/lark-cli-ext",
+    "build": "bun build --compile --minify src/cli.ts --outfile dist/lark-use",
     "smoke": "bun test/smoke.ts"
   },
   "engines": {

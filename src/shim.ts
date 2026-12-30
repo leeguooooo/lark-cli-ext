@@ -28,7 +28,7 @@ function extractText(args: string[]): string | null {
 
 export async function runShim(args: string[], selfDir: string): Promise<number> {
   const launcher = findRealLarkCli(selfDir);
-  if (!launcher) { process.stderr.write("lark-cli-ext shim: 找不到真正的 lark-cli（请确认它已安装且在 PATH 上）\n"); return 127; }
+  if (!launcher) { process.stderr.write("lark-use shim: 找不到真正的 lark-cli（请确认它已安装且在 PATH 上）\n"); return 127; }
   const real = nativeCli(launcher, args[0]);
 
   if (args[0] === "im" && args[1] === "+chat-search") {
@@ -54,17 +54,17 @@ export async function runShim(args: string[], selfDir: string): Promise<number> 
   const text = extractText(args);
   const chatId = flag(args, "--chat-id");
   const userId = flag(args, "--user-id");
-  const hint = (why: string) => { process.stdout.write(r.stdout); process.stderr.write("lark-cli-ext: 未自动降级（" + why + "）\n" + r.stderr); return r.code; };
+  const hint = (why: string) => { process.stdout.write(r.stdout); process.stderr.write("lark-use: 未自动降级（" + why + "）\n" + r.stderr); return r.code; };
 
   if (text == null) return hint("只支持纯文本自动降级，这条不是纯文本");
-  if (userId) return hint("对外部个人（--user-id）暂不支持按 open_id 自动解析；请用 lark-cli-ext send-person --name，或走群");
+  if (userId) return hint("对外部个人（--user-id）暂不支持按 open_id 自动解析；请用 lark-use send-person --name，或走群");
   if (!chatId) return hint("没有 --chat-id");
 
   try {
     const info = await chatInfoByOc(chatId, identity(args), selfDir);
-    if (info?.mode === "p2p") return hint("对外部个人单聊暂不支持自动降级；请用 lark-cli-ext send-person --name，或走群");
+    if (info?.mode === "p2p") return hint("对外部个人单聊暂不支持自动降级；请用 lark-use send-person --name，或走群");
     const sent = await sendToChat(chatId, text, getCookie(), identity(args), selfDir);
-    process.stdout.write(JSON.stringify({ ok: true, via: "lark-cli-ext", data: { message_id: sent.messageId, chat_id: chatId }, _fallback: { code } }) + "\n");
+    process.stdout.write(JSON.stringify({ ok: true, via: "lark-cli-ext" /* read by other programs: stays the old name */, data: { message_id: sent.messageId, chat_id: chatId }, _fallback: { code } }) + "\n");
     return 0;
   } catch (e) {
     return hint("网关发送失败：" + (e as Error).message);

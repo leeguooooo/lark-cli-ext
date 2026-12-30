@@ -107,14 +107,14 @@ export async function runChatSearch(real: string, args: string[], plan: Plan): P
   const found = await Promise.race([contact, Bun.sleep(GRACE_MS).then(() => null)]);
   if (found === "no-scope") {
     await print(stdout);
-    process.stderr.write("lark-cli-ext: 登录没有联系人权限（contact:user:search），只搜了群；重新登录加上权限前不再查私聊\n");
+    process.stderr.write("lark-use: 登录没有联系人权限（contact:user:search），只搜了群；重新登录加上权限前不再查私聊\n");
     return code;
   }
-  if (found == null) { await print(stdout); process.stderr.write("lark-cli-ext: 没查成私聊，以上只有群。" + HINT + "\n"); return code; }
+  if (found == null) { await print(stdout); process.stderr.write("lark-use: 没查成私聊，以上只有群。" + HINT + "\n"); return code; }
   if (!found.length) return print(stdout);
   const merged = plan.json ? addP2pChats(stdout, found) : null;
   if (merged != null) return print(merged);
   await print(stdout);
-  process.stderr.write("lark-cli-ext: 另有 " + found.length + " 个匹配的私聊没列在上面：" + found.map((c) => c.name + " " + c.chat_id).join("，") + "\n");
+  process.stderr.write("lark-use: 另有 " + found.length + " 个匹配的私聊没列在上面：" + found.map((c) => c.name + " " + c.chat_id).join("，") + "\n");
   return code;
 }
