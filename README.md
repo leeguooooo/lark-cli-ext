@@ -1,6 +1,8 @@
-# lark-cli 拓展插件（lark-cli-ext）
+# lark-use
 
-让 `lark-cli` 能给**外部的人**和**外部群**发消息、建外部群——这些飞书开放接口不允许（230038 跨企业单聊、230027 外部群、232033 建外部群）。
+原名 lark-cli-ext。旧命令 `lark-cli-ext`、已装的 lark-cli 外壳、配置和缓存都照常可用，已经装了的不用做任何事。
+
+lark-cli 拓展插件：让 `lark-cli` 能给**外部的人**和**外部群**发消息、建外部群——这些飞书开放接口不允许（230038 跨企业单聊、230027 外部群、232033 建外部群）。
 
 本工具不走开放接口，而是走飞书网页版的内部网关，用你本机 Chrome 里已登录的飞书 cookie，**不需要开着浏览器页面**。
 
@@ -15,31 +17,39 @@
 - 登录态：从 Chrome 的 cookie 库读出并解密（macOS 走钥匙串，第一次会弹授权框，点「允许」）。
 - 会话 ID：网关只认内部数字 ID，`ou_`/`oc_` 不可用。人和群一律先按显示名搜到数字 ID（结果缓存）。
 
+## 安装
+
+```
+curl -fsSL https://raw.githubusercontent.com/leeguooooo/lark-use/main/install.sh | sh
+```
+
+装到 `~/.local/bin`：主程序 `lark-use`，`lark-cli-ext` 是指向它的链接。没有 lark-cli 时会一并装上，并装好 lark-cli 外壳。
+
 ## 用法
 
 ```
-lark-cli-ext doctor                                   # 检查登录态和网关
-lark-cli-ext send-person --name <姓名> --text <...>    # 给外部的人发（本人能看到的单聊）
-lark-cli-ext send-group  --name <群名> --text <...>    # 给外部群发
-lark-cli-ext send        --numeric <id> --text <...>  # 给已知内部数字会话ID发
-lark-cli-ext send-chat   --chat <oc_...|数字ID> --text <...>  # 给已知会话（oc_ 群会自动解析）发
-lark-cli-ext create-group --name <群名> --members 名1,名2
-lark-cli-ext disband-group --chat <oc_...|数字ID>     # 解散你拥有的群（仅群聊）
-lark-cli-ext search      --query <关键词>
+lark-use doctor                                   # 检查登录态和网关
+lark-use send-person --name <姓名> --text <...>    # 给外部的人发（本人能看到的单聊）
+lark-use send-group  --name <群名> --text <...>    # 给外部群发
+lark-use send        --numeric <id> --text <...>  # 给已知内部数字会话ID发
+lark-use send-chat   --chat <oc_...|数字ID> --text <...>  # 给已知会话（oc_ 群会自动解析）发
+lark-use create-group --name <群名> --members 名1,名2
+lark-use disband-group --chat <oc_...|数字ID>     # 解散你拥有的群（仅群聊）
+lark-use search      --query <关键词>
 ```
 
 ### @ 人和回复（send / send-chat）
 
 ```
 # 真正的 @（对方收到提醒）：名字 / ou_ / 数字ID，可重复或逗号分隔
-lark-cli-ext send-chat --chat oc_xxx --text "请看一下 @张三" --mention 张三
-lark-cli-ext send-chat --chat oc_xxx --text "请看一下" --mention ou_xxx,7546...   # 正文没写 @名字 的放最前
-lark-cli-ext send-chat --chat oc_xxx --text '<at user_id="ou_xxx">张三</at> 请看一下'  # 正文里的 <at> 标签也会变成真正的 @
+lark-use send-chat --chat oc_xxx --text "请看一下 @张三" --mention 张三
+lark-use send-chat --chat oc_xxx --text "请看一下" --mention ou_xxx,7546...   # 正文没写 @名字 的放最前
+lark-use send-chat --chat oc_xxx --text '<at user_id="ou_xxx">张三</at> 请看一下'  # 正文里的 <at> 标签也会变成真正的 @
 
 # 回复某条消息：om_ 自动换成内部数字ID（给 om_ 时可以不写 --chat）
-lark-cli-ext send-chat --reply-to om_xxx --text "收到"
-lark-cli-ext send-chat --chat oc_xxx --reply-to om_xxx --text "收到" --thread   # 回复进话题（默认是引用回复）
-lark-cli-ext send --numeric <会话ID> --root <数字ID> --parent <数字ID> --text "..."
+lark-use send-chat --reply-to om_xxx --text "收到"
+lark-use send-chat --chat oc_xxx --reply-to om_xxx --text "收到" --thread   # 回复进话题（默认是引用回复）
+lark-use send --numeric <会话ID> --root <数字ID> --parent <数字ID> --text "..."
 ```
 
 - @ 的写法：消息里放 AT 元素（`AtProperty{userId, "@名字"}`）并把对方数字ID放进 `PutMessageRequest.atUserIdList`（字段 14），服务端据此提醒。
@@ -64,14 +74,16 @@ lark-cli im +chat-search --as user --query sample --format json
 ## 升级
 
 ```
-lark-cli-ext upgrade           # 升级到最新版（原地替换当前这份二进制）
-lark-cli-ext upgrade --check   # 只看有没有新版
-lark-cli-ext upgrade --json    # 同上，JSON 输出（use 管理器读这个）
+lark-use upgrade           # 升级到最新版（原地替换当前这份二进制）
+lark-use upgrade --check   # 只看有没有新版
+lark-use upgrade --json    # 同上，JSON 输出（use 管理器读这个）
 ```
 
-升级只换 lark-cli-ext 自己：不装 lark-cli，也不新装 lark-cli 外壳（已装的外壳照常可用）。每天最多查一次新版，有新版时在 stderr 打一行提示；`LARK_CLI_EXT_NO_UPDATE_CHECK=1` 或 `USE_NO_UPDATE_CHECK=1` 关掉。0.3.0 及更早的版本没有 `upgrade`，重跑一次上面的安装命令即可。
+升级只换 lark-use 自己：不装 lark-cli，也不新装 lark-cli 外壳（已装的外壳照常可用）。每天最多查一次新版，有新版时在 stderr 打一行提示；`LARK_USE_NO_UPDATE_CHECK=1`（旧名 `LARK_CLI_EXT_NO_UPDATE_CHECK=1` 也认）或 `USE_NO_UPDATE_CHECK=1` 关掉。0.3.0 及更早的版本没有 `upgrade`，重跑一次上面的安装命令即可。
 
-从旧版升级且已启用外壳的用户，可再运行一次 `lark-cli-ext shim install`。新版外壳会按当前 PATH 查找 npm 安装的 lark-cli，普通命令直接运行其二进制文件。安装向导和首次下载仍由 npm 入口处理。
+从 0.5.x 升级用原来的 `lark-cli-ext upgrade`，升完就有 `lark-use`。缓存目录 `~/.lark-cli-ext` 和 `LARK_EXT_*` 环境变量沿用旧名。
+
+从旧版升级且已启用外壳的用户，可再运行一次 `lark-use shim install`。新版外壳会按当前 PATH 查找 npm 安装的 lark-cli，普通命令直接运行其二进制文件。安装向导和首次下载仍由 npm 入口处理。
 
 ## 飞书和 Lark
 
@@ -81,7 +93,7 @@ lark-cli-ext upgrade --json    # 同上，JSON 输出（use 管理器读这个�
 2. 否则跟 lark-cli 登录时选的品牌（`~/.lark-cli/config.json` 的 `brand`）；
 3. 都没有时看 Chrome 里哪个域名有登录态（都有时用 Lark）。
 
-登录 cookie 从对应域名读，网关也跟着换：飞书是 `internal-api-lark-api.feishu.cn`，Lark 默认是日本租户的 `internal-api-lark-api-jp.larksuite.com`。其它 Lark 区域用 `LARK_EXT_GATEWAY` 指定。`lark-cli-ext doctor` 会打印当前品牌和网关。
+登录 cookie 从对应域名读，网关也跟着换：飞书是 `internal-api-lark-api.feishu.cn`，Lark 默认是日本租户的 `internal-api-lark-api-jp.larksuite.com`。其它 Lark 区域用 `LARK_EXT_GATEWAY` 指定。`lark-use doctor` 会打印当前品牌和网关。
 
 ## 限制
 
@@ -92,5 +104,5 @@ lark-cli-ext upgrade --json    # 同上，JSON 输出（use 管理器读这个�
 ## 构建
 
 ```
-bun run build    # 产出 dist/lark-cli-ext 单文件二进制
+bun run build    # 产出 dist/lark-use 单文件二进制
 ```

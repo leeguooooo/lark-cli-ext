@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { activeBrand } from "./brand.ts";
 
+// The directory keeps the old name (lark-cli-ext), so nobody's cache has to move.
 export const DIR = process.env.LARK_EXT_HOME ?? join(homedir(), ".lark-cli-ext");
 const CACHE = join(DIR, "chat-map.json");
 

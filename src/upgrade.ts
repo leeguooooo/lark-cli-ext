@@ -1,4 +1,4 @@
-// `lark-cli-ext upgrade` and the daily "new version" notice, per the use-family convention
+// `lark-use upgrade` and the daily "new version" notice, per the use-family convention
 // (leeguooooo/plugins docs/upgrade.md): upgrade / upgrade --check / upgrade --json, exit 2 when the check or
 // download fails. The upgrade reruns install.sh pinned to the checked tag, into the directory this binary runs
 // from, and never adds anything the user did not have: no lark-cli install, no shim install.
@@ -7,12 +7,15 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-export const NAME = "lark-cli-ext";
-export const REPO = "leeguooooo/lark-cli-ext";
-export const INSTALL_URL = `https://raw.githubusercontent.com/${REPO}/main/install.sh`;
-const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+export const NAME = "lark-use";
+/** The name up to 0.5.x. The update-check cache stays in its directory. */
+const OLD_NAME = "lark-cli-ext";
+/** Tried in this order: the old name answers wherever the repository is not (yet) reachable under the new one. */
+export const REPOS = ["leeguooooo/lark-use", "leeguooooo/lark-cli-ext"];
+const installUrl = (repo: string) => `https://raw.githubusercontent.com/${repo}/main/install.sh`;
+const latestUrl = (repo: string) => `https://api.github.com/repos/${repo}/releases/latest`;
 /** Anonymous API calls hit rate limits; the public page redirects to /releases/tag/<tag> with no token. */
-const LATEST_PAGE_URL = `https://github.com/${REPO}/releases/latest`;
+const latestPageUrl = (repo: string) => `https://github.com/${repo}/releases/latest`;
 export const LATEST_PAGE_URL_ENV = "LARK_EXT_UPGRADE_LATEST_PAGE_URL";
 /** Tests: a local release endpoint and a local installer script instead of GitHub. */
 export const LATEST_URL_ENV = "LARK_EXT_UPGRADE_LATEST_URL";
@@ -32,31 +35,43 @@ export function compareVersions(a: Version, b: Version): number {
   return 0;
 }
 
-/** Newest non-prerelease tag; never throws. */
-export async function fetchLatest(env: Env = process.env, timeoutMs = 3000): Promise<{ tag: string } | { error: string }> {
+export type Latest = { tag: string; repo: string } | { error: string };
+
+/** Newest non-prerelease tag and the repository that answered; never throws. */
+export async function fetchLatest(env: Env = process.env, timeoutMs = 3000): Promise<Latest> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let first: Latest | null = null;
   try {
-    const token = env.GITHUB_TOKEN || env.GH_TOKEN;
-    const res = await fetch(env[LATEST_URL_ENV] || LATEST_URL, {
-      signal: ctl.signal,
-      headers: { "user-agent": NAME + "-upgrade", accept: "application/vnd.github+json", ...(token ? { authorization: "Bearer " + token } : {}) },
-    });
-    if (res.status === 403 || res.status === 429) {
-      await res.body?.cancel();
-      const page = await fetch(env[LATEST_PAGE_URL_ENV] || (env[LATEST_URL_ENV] ? "" : LATEST_PAGE_URL) || "about:blank", { signal: ctl.signal, redirect: "manual" }).catch(() => null);
-      const loc = page?.headers.get("location") ?? "";
-      const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/?#]+)$/.exec(loc);
-      if (m && m[1] === REPO && parseVersion(m[2])) return { tag: m[2] };
-      return { error: "HTTP " + res.status + " (public release page gave no tag)" };
+    for (const repo of env[LATEST_URL_ENV] ? REPOS.slice(0, 1) : REPOS) {
+      const r = await latestFrom(repo, env, ctl.signal);
+      if ("tag" in r) return r;
+      first ??= r;
     }
-    if (!res.ok) return { error: "HTTP " + res.status };
-    const tag = ((await res.json()) as { tag_name?: unknown })?.tag_name;
-    if (typeof tag !== "string" || !parseVersion(tag)) return { error: "unexpected release payload" };
-    return { tag };
+    return first!;
   } catch (e) {
     return { error: (e as Error).name === "AbortError" ? "timed out after " + timeoutMs + "ms" : String((e as Error).message ?? e) };
   } finally { clearTimeout(timer); }
+}
+
+async function latestFrom(repo: string, env: Env, signal: AbortSignal): Promise<Latest> {
+  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+  const res = await fetch(env[LATEST_URL_ENV] || latestUrl(repo), {
+    signal,
+    headers: { "user-agent": NAME + "-upgrade", accept: "application/vnd.github+json", ...(token ? { authorization: "Bearer " + token } : {}) },
+  });
+  if (res.status === 403 || res.status === 429) {
+    await res.body?.cancel();
+    const page = await fetch(env[LATEST_PAGE_URL_ENV] || (env[LATEST_URL_ENV] ? "" : latestPageUrl(repo)) || "about:blank", { signal, redirect: "manual" }).catch(() => null);
+    const loc = page?.headers.get("location") ?? "";
+    const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/tag\/([^/?#]+)$/.exec(loc);
+    if (m && REPOS.includes(m[1]) && parseVersion(m[2])) return { tag: m[2], repo: m[1] };
+    return { error: "HTTP " + res.status + " (public release page gave no tag)" };
+  }
+  if (!res.ok) return { error: "HTTP " + res.status };
+  const tag = ((await res.json()) as { tag_name?: unknown })?.tag_name;
+  if (typeof tag !== "string" || !parseVersion(tag)) return { error: "unexpected release payload" };
+  return { tag, repo };
 }
 
 /** The installed binary to replace; null when running from source under bun (upgrade with git pull). */
@@ -88,7 +103,7 @@ export async function cmdUpgrade(current: string, flags: { check: boolean; json:
   if (!bin) { err(NAME + ": running from source; update it with git pull"); return 2; }
   log(`${NAME} ${current} -> ${latestV}`);
   const local = env[INSTALLER_ENV];
-  const run = spawnSync("sh", local ? [local] : ["-c", 'curl -fsSL "$1" | sh', "sh", INSTALL_URL], {
+  const run = spawnSync("sh", local ? [local] : ["-c", 'curl -fsSL "$1" | sh', "sh", installUrl(latest.repo)], {
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...env, LARK_EXT_VERSION: latest.tag, LARK_EXT_INSTALL_DIR: dirname(bin), LARK_EXT_NO_LARKCLI: "1", LARK_EXT_NO_SHIM: "1" },
   });
@@ -105,7 +120,7 @@ export async function cmdUpgrade(current: string, flags: { check: boolean; json:
 // ---- daily notice ---------------------------------------------------------------------------------------------
 
 function cachePath(env: Env): string {
-  return join(env.XDG_CACHE_HOME || join(homedir(), ".cache"), NAME, "update-check.json");
+  return join(env.XDG_CACHE_HOME || join(homedir(), ".cache"), OLD_NAME, "update-check.json");
 }
 function readCache(env: Env): { checked_at: number; latest: string | null } | null {
   try {
@@ -121,7 +136,7 @@ function writeCache(env: Env, now: number, latest: string | null) {
 
 /** Commands that never check: upgrade itself, version/help, the hidden ones (the lark-cli shim runs on every lark-cli call). */
 export function noticeDisabled(env: Env, cmd: string | undefined): boolean {
-  if (env.CI || env.LARK_CLI_EXT_NO_UPDATE_CHECK || env.USE_NO_UPDATE_CHECK) return true;
+  if (env.CI || env.LARK_USE_NO_UPDATE_CHECK || env.LARK_CLI_EXT_NO_UPDATE_CHECK || env.USE_NO_UPDATE_CHECK) return true;
   return cmd === undefined || cmd.startsWith("_") || ["upgrade", "version", "--version", "-v", "help", "--help", "-h"].includes(cmd);
 }
 

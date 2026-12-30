@@ -1,6 +1,6 @@
 # Build the macOS binaries on tag push, then publish them to the GitHub Release in one step.
 # The release is created only after every build passed, so "latest" never points at a release
-# that is missing an architecture (lark-cli-ext upgrade and install.sh download from it).
+# that is missing an architecture (lark-use upgrade and install.sh download from it).
 # No npm publish, no tokens beyond the built-in GITHUB_TOKEN.
 name: release
 on:
@@ -28,16 +28,20 @@ jobs:
         run: |
           set -euo pipefail
           v="${GITHUB_REF_NAME#v}"
-          bun build --compile --minify --target=${{ matrix.bun_target }} src/cli.ts --outfile dist/lark-cli-ext
-          got=$(./dist/lark-cli-ext --version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+          bun build --compile --minify --target=${{ matrix.bun_target }} src/cli.ts --outfile dist/lark-use
+          got=$(./dist/lark-use --version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
           [ "$got" = "$v" ] || { echo "binary reports $got, tag is $v"; exit 1; }
+          # Same program under both names: installers and upgrades from before 0.6.0 download lark-cli-ext-*.
+          cp dist/lark-use dist/lark-cli-ext
           mkdir -p out
-          tar -czf "out/lark-cli-ext-${{ matrix.target }}.tar.gz" -C dist lark-cli-ext
-          (cd out && shasum -a 256 "lark-cli-ext-${{ matrix.target }}.tar.gz" > "lark-cli-ext-${{ matrix.target }}.tar.gz.sha256")
+          for n in lark-use lark-cli-ext; do
+            tar -czf "out/$n-${{ matrix.target }}.tar.gz" -C dist "$n"
+            (cd out && shasum -a 256 "$n-${{ matrix.target }}.tar.gz" > "$n-${{ matrix.target }}.tar.gz.sha256")
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: out/lark-cli-ext-*
+          path: out/*
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -49,7 +53,7 @@ jobs:
           merge-multiple: true
       - run: |
           set -euo pipefail
-          ls lark-cli-ext-darwin-arm64.tar.gz lark-cli-ext-darwin-arm64.tar.gz.sha256 lark-cli-ext-darwin-x64.tar.gz lark-cli-ext-darwin-x64.tar.gz.sha256
-          gh release create "$GITHUB_REF_NAME" --verify-tag -R "$GITHUB_REPOSITORY" --generate-notes lark-cli-ext-*
+          for n in lark-use lark-cli-ext; do for t in darwin-arm64 darwin-x64; do ls "$n-$t.tar.gz" "$n-$t.tar.gz.sha256"; done; done
+          gh release create "$GITHUB_REF_NAME" --verify-tag -R "$GITHUB_REPOSITORY" --generate-notes lark-use-* lark-cli-ext-*
         env:
           GH_TOKEN: ${{ github.token }}
