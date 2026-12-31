@@ -7,16 +7,17 @@ import { gatewayFor } from "./brand.ts";
 import { runShim } from "./shim.ts";
 import { findRealLarkCli } from "./larkcli.ts";
 import { cmdUpgrade, maybeNotice, runUpdateCheck, UPDATE_CHECK_COMMAND } from "./upgrade.ts";
+import { stablePath } from "./stable-path.ts";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { chmodSync, writeFileSync, existsSync, readFileSync, unlinkSync, mkdirSync, realpathSync } from "node:fs";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 const SHIM_DIR = join(homedir(), ".local", "bin");
 const SHIM_PATH = join(SHIM_DIR, "lark-cli");
 // Written into every installed wrapper, and Shikigami looks for this exact text: it keeps the tool's old name.
 const SHIM_MARK = "# lark-cli-ext shim";
-function selfBin(): string { try { return realpathSync(process.execPath); } catch { return process.execPath; } }
+function selfBin(): string { try { return stablePath(realpathSync(process.execPath)); } catch { return process.execPath; } }
 
 function arg(flag: string): string | undefined {
   const i = process.argv.indexOf(flag);
